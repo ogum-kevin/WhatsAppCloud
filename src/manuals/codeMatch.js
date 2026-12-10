@@ -21,6 +21,9 @@ function codePattern(code) {
         return {
             regex: new RegExp(`(?<![A-Za-z0-9])${prefixPart}0*${number}(?![0-9])`, 'gi'),
             needle: number,
+            // A typed letter prefix ("E5302") means a bare number in the manual only
+            // counts where it looks like a fault entry, not in a settings table.
+            prefixTyped: Boolean(prefix && !isWord),
         };
     }
 
@@ -29,22 +32,31 @@ function codePattern(code) {
     return {
         regex: new RegExp(`(?<![A-Za-z0-9])${parts.map(escapeRegex).join('[\\s\\-.]?')}(?![A-Za-z0-9])`, 'gi'),
         needle: parts[0],
+        prefixTyped: false,
     };
 }
 
 const CONTEXT_WORDS =
     /\b(fault|error|alarm|warning|alert|code|cause|remedy|action|solution|corrective|description|message)\b/i;
 
-/** How strongly a page is about this code. Fault-table rows and fault words count most. */
-function scorePage(text, regex) {
+/**
+ * How strongly a page is about this code. Fault-table rows and fault words count most.
+ * @param {string} text page text
+ * @param {{regex: RegExp, prefixTyped?: boolean}} pattern from codePattern()
+ */
+function scorePage(text, { regex, prefixTyped = false }) {
     let score = 0;
     for (const line of text.split('\n')) {
         regex.lastIndex = 0;
         const m = regex.exec(line);
         if (!m) continue;
+        const startsLine = m.index <= 3; // likely a fault-table row
+        const context = CONTEXT_WORDS.test(line);
+        const hasLetters = /^[A-Za-z]/.test(m[0]);
+        if (prefixTyped && !hasLetters && !startsLine && !context) continue;
         score += 1;
-        if (m.index <= 3) score += 3; // the line starts with the code: likely a table row
-        if (CONTEXT_WORDS.test(line)) score += 2;
+        if (startsLine) score += 3;
+        if (context) score += 2;
     }
     if (score && CONTEXT_WORDS.test(text)) score += 2;
     return score;

@@ -82,7 +82,7 @@ class ManualIndex {
                       .all(`%${pattern.needle}%`, ...f.params)
                 : this.db.prepare(`SELECT manual_id, page_no, text FROM pages WHERE 1=1${f.sql}`).all(...f.params);
         return rows
-            .map((r) => ({ ...r, score: scorePage(r.text, pattern.regex) }))
+            .map((r) => ({ ...r, score: scorePage(r.text, pattern) }))
             .filter((r) => r.score > 0)
             .sort((a, b) => b.score - a.score);
     }
@@ -93,13 +93,21 @@ class ManualIndex {
             .map((t) => t.replace(/"/g, '').trim())
             .filter((t) => t.length >= 3); // trigram search needs 3+ characters
         if (!words.length) return [];
+        const quoted = words.map((w) => `"${w}"`);
+        // Pages with every word first ("no information printed" finds that error
+        // row, not every page that says "printed"); any word only if none has all.
+        const all = this._match(quoted.join(' AND '), ids);
+        return all.length || words.length === 1 ? all : this._match(quoted.join(' OR '), ids);
+    }
+
+    _match(query, ids) {
         const f = this._manualFilter(ids);
         return this.db
             .prepare(
                 `SELECT manual_id, page_no, text, bm25(pages_fts) AS rank FROM pages_fts
                  WHERE pages_fts MATCH ?${f.sql} ORDER BY rank LIMIT 20`
             )
-            .all(words.map((w) => `"${w}"`).join(' OR '), ...f.params)
+            .all(query, ...f.params)
             .map((r) => ({ manual_id: r.manual_id, page_no: r.page_no, text: r.text, score: -r.rank }));
     }
 }

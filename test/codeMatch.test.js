@@ -24,8 +24,14 @@ test('codes do not match longer numbers', () => {
 });
 
 test('a fault-table row scores higher than a passing mention', () => {
-    const { regex } = codePattern('E35');
-    const table = scorePage('Fault code Description\nE35 Viscosity high\nE36 Low pressure', regex);
-    const mention = scorePage('See section 35 for installation.', regex);
+    const table = scorePage('Fault code Description\nE35 Viscosity high\nE36 Low pressure', codePattern('E35'));
+    const mention = scorePage('See section 35 for installation.', codePattern('E35'));
     assert.ok(table > mention);
+});
+
+test('a typed prefix ignores bare numbers in settings tables', () => {
+    // Seen in the Videojet 8520 manual: "E9999" must not match a settings range.
+    assert.strictEqual(scorePage('HorizontalShift 0 -9999 9999\nLabelLength 107 1 9999', codePattern('E9999')), 0);
+    assert.ok(scorePage('E9999 Printhead fault', codePattern('E9999')) > 0);
+    assert.ok(scorePage('9999 Printhead fault', codePattern('E9999')) > 0);
 });
